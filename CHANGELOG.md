@@ -1,5 +1,6 @@
 ### Unreleased
 * Remove the Ruby scripts (were used for maintenance only). Languages and trigram profiles are now defined directly in Rust.
+* Make `detect()` about 10% faster and the binary about 60 KB smaller: trigrams are packed into `u64`.
 
 ### v0.18.0 - 2025-10-16
 * [BREAKING] Update to Rust edition 2024
