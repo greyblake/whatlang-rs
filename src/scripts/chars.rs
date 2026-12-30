@@ -98,7 +98,7 @@ pub(crate) fn is_hangul(ch: char) -> bool {
         | '\u{3200}'..='\u{32FF}'
         | '\u{A960}'..='\u{A97F}'
         | '\u{D7B0}'..='\u{D7FF}'
-        | '\u{FF00}'..='\u{FFEF}'
+        | '\u{FFA0}'..='\u{FFDC}'
     )
 }
 
@@ -233,6 +233,11 @@ mod tests {
     fn test_is_hangul() {
         assert_eq!(is_hangul('ᄁ'), true);
         assert_eq!(is_hangul('t'), false);
+        // Full-width digits and letters are not Hangul.
+        assert_eq!(is_hangul('２'), false);
+        assert_eq!(is_hangul('Ａ'), false);
+        // Half-width Hangul jamo still count.
+        assert_eq!(is_hangul('\u{FFA1}'), true);
     }
 
     #[test]
