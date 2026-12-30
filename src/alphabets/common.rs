@@ -105,3 +105,35 @@ pub fn generic_alphabet_calculate_scores(
         scores: normalized_scores,
     }
 }
+
+#[cfg(test)]
+pub fn assert_valid_alphabets(script: Script, alphabets: &[(Lang, &str)]) {
+    use std::collections::HashSet;
+
+    let alphabet_langs: HashSet<Lang> = alphabets.iter().map(|&(lang, _)| lang).collect();
+    let script_langs: HashSet<Lang> = script.langs().iter().copied().collect();
+    assert_eq!(alphabet_langs, script_langs, "{script}");
+    assert_eq!(
+        alphabets.len(),
+        script_langs.len(),
+        "duplicates in {script}"
+    );
+
+    for (lang, alphabet) in alphabets {
+        let unique: HashSet<char> = alphabet.chars().collect();
+        assert_eq!(
+            unique.len(),
+            alphabet.chars().count(),
+            "{lang} has repeated characters"
+        );
+        assert_eq!(
+            *alphabet,
+            alphabet.to_lowercase(),
+            "{lang} is not lowercase"
+        );
+        assert!(
+            !alphabet.chars().any(is_stop_char),
+            "{lang} has spaces, digits or punctuation"
+        );
+    }
+}

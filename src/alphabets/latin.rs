@@ -5,6 +5,8 @@ use super::common::{build_inverted_map, generic_alphabet_calculate_scores};
 use crate::core::{FilterList, LowercaseText};
 use crate::{Lang, Script};
 
+// Every alphabet lists all its letters in lowercase, without repetitions and separators.
+// See https://en.wikipedia.org/wiki/Wikipedia:Language_recognition_chart#Characters
 const AFR: &str = "abcdefghijklmnopqrstuvwxyzáèéêëíîïóôúû";
 const AKA: &str = "abdefghiklmnoprstuwyɔɛ";
 const AZE: &str = "abcdefghijklmnopqrstuvxyzçöüğışə̇";
@@ -235,5 +237,10 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn test_alphabets_are_valid() {
+        crate::alphabets::common::assert_valid_alphabets(Script::Latin, LATIN_ALPHABETS);
     }
 }

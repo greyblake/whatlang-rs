@@ -1,3 +1,6 @@
+### Unreleased
+* Remove the Ruby scripts (were used for maintenance only). Languages and trigram profiles are now defined directly in Rust.
+
 ### v0.18.0 - 2025-10-16
 * [BREAKING] Update to Rust edition 2024
 

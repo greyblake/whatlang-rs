@@ -58,4 +58,9 @@ mod tests {
         assert_eq!(fetch(&Lang::Ukr, &scores), 1.0);
         assert_eq!(fetch(&Lang::Rus, &scores), 0.8);
     }
+
+    #[test]
+    fn test_alphabets_are_valid() {
+        crate::alphabets::common::assert_valid_alphabets(Script::Cyrillic, CYRILLIC_ALPHABETS);
+    }
 }

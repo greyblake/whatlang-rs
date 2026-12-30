@@ -66,7 +66,7 @@ fn count(text: &LowercaseText) -> CountResult {
     for cur_char in chars_iter {
         let c3 = cur_char;
         if !(c2 == ' ' && (c1 == ' ' || c3 == ' ')) {
-            let trigram = Trigram(c1, c2, c3);
+            let trigram = Trigram::new(c1, c2, c3);
             let count = trigram_occurances.entry(trigram).or_insert(0);
             *count += 1;
             total_trigrams += 1;
@@ -140,7 +140,7 @@ mod tests {
         } = count(&lowercase_text);
         for &(trigram_str, expected_n) in pairs.iter() {
             let chars: Vec<char> = trigram_str.chars().collect();
-            let trigram = Trigram(chars[0], chars[1], chars[2]);
+            let trigram = Trigram::new(chars[0], chars[1], chars[2]);
             let actual_n = trigram_occurances[&trigram];
             assert_eq!(
                 actual_n, expected_n,
@@ -179,8 +179,8 @@ mod tests {
             trigram_positions,
         } = get_trigrams_with_positions(&lowercase_text);
 
-        assert_eq!(trigram_positions[&Trigram('a', 'a', 'a')], 0);
-        assert_eq!(trigram_positions[&Trigram('b', 'b', 'b')], 1);
+        assert_eq!(trigram_positions[&Trigram::new('a', 'a', 'a')], 0);
+        assert_eq!(trigram_positions[&Trigram::new('b', 'b', 'b')], 1);
         assert_eq!(_total_trigrams, 11);
     }
 }

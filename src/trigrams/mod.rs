@@ -7,7 +7,13 @@ pub use profiles::*;
 pub use detection::{RawOutcome, detect, raw_detect};
 
 #[derive(Debug, Eq, PartialEq, Hash, Ord, PartialOrd, Clone, Copy)]
-pub struct Trigram(pub(crate) char, pub(crate) char, pub(crate) char);
+pub struct Trigram(char, char, char);
+
+impl Trigram {
+    pub const fn new(a: char, b: char, c: char) -> Self {
+        Self(a, b, c)
+    }
+}
 
 // Maximum distance(difference) for a trigram in a language profile and text profile.
 pub const MAX_TRIGRAM_DISTANCE: u32 = 300;
