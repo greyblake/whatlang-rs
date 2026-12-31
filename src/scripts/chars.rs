@@ -95,7 +95,8 @@ pub(crate) fn is_hangul(ch: char) -> bool {
         '\u{AC00}'..='\u{D7AF}'
         | '\u{1100}'..='\u{11FF}'
         | '\u{3130}'..='\u{318F}'
-        | '\u{3200}'..='\u{32FF}'
+        | '\u{3200}'..='\u{321E}'
+        | '\u{3260}'..='\u{327F}'
         | '\u{A960}'..='\u{A97F}'
         | '\u{D7B0}'..='\u{D7FF}'
         | '\u{FF00}'..='\u{FFEF}'
@@ -233,6 +234,11 @@ mod tests {
     fn test_is_hangul() {
         assert_eq!(is_hangul('ᄁ'), true);
         assert_eq!(is_hangul('t'), false);
+        // Enclosed Hangul counts, enclosed ideographs do not.
+        assert_eq!(is_hangul('㈀'), true);
+        assert_eq!(is_hangul('㉠'), true);
+        assert_eq!(is_hangul('㊑'), false);
+        assert_eq!(is_hangul('㈠'), false);
     }
 
     #[test]
