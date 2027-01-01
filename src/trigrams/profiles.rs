@@ -7,12 +7,14 @@
 //! number of trigrams, a trigram of a wrong length or an unexpected ASCII character.
 //! That trigrams do not repeat is checked only by a test.
 //!
+//! The detection does not read the profiles, it uses the index that is built from them, see `index.rs`.
+//!
 //! Profiles of languages that are not supported yet can be found in `misc/data.json`.
 
 use super::Trigram;
 use crate::Lang;
 
-const PROFILE_SIZE: usize = 300;
+pub const PROFILE_SIZE: usize = 300;
 
 pub type LangProfile = &'static [Trigram];
 pub type LangProfileList = &'static [(Lang, LangProfile)];
@@ -164,7 +166,7 @@ mod tests {
         }
     }
 
-    // `calculate_distance` relies on this: with repeated trigrams its subtraction could overflow.
+    // `calculate_distances` relies on this: with repeated trigrams a distance could become negative.
     #[test]
     fn test_trigrams_are_unique_within_profile() {
         for (_, profiles) in PROFILE_LISTS {

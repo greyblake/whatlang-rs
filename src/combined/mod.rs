@@ -12,7 +12,10 @@ pub struct RawOutcome {
 }
 
 pub fn detect(iquery: &InternalQuery) -> Option<Info> {
-    let raw_outcome = raw_detect(iquery);
+    let raw_outcome = combine(
+        alphabets::raw_detect(iquery),
+        trigrams::raw_detect_unsorted(iquery),
+    );
 
     let count = raw_outcome.trigram_raw_outcome.trigrams_count;
     let mut normalized_scores_iter = raw_outcome.scores.into_iter();
@@ -32,11 +35,19 @@ pub fn detect(iquery: &InternalQuery) -> Option<Info> {
     })
 }
 
-// TODO: optimize!
+/// The same as in `detect`, but the trigram scores are sorted too. Used only by the `dev` feature.
+#[allow(dead_code)]
 pub fn raw_detect(iquery: &InternalQuery) -> RawOutcome {
-    let alphabet_raw_outcome: alphabets::RawOutcome = alphabets::raw_detect(iquery);
-    let trigram_raw_outcome: trigrams::RawOutcome = trigrams::raw_detect(iquery);
+    combine(alphabets::raw_detect(iquery), trigrams::raw_detect(iquery))
+}
 
+// TODO: optimize!
+//
+// The order of the trigram scores does not matter here, because the languages are taken from the alphabet scores.
+fn combine(
+    alphabet_raw_outcome: alphabets::RawOutcome,
+    trigram_raw_outcome: trigrams::RawOutcome,
+) -> RawOutcome {
     let alphabet_scores: &Vec<(Lang, f64)> = &alphabet_raw_outcome.scores;
     let trigram_scores: &Vec<(Lang, f64)> = &trigram_raw_outcome.scores;
 
@@ -120,6 +131,36 @@ fn calc_alphabet_weight(count: usize) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::{FilterList, Text};
+    use crate::scripts::grouping::MultiLangScript as MLS;
+    use std::collections::HashSet;
+
+    // `detect` relies on this. It would not be so, if the alphabets and the trigram profiles had different languages.
+    #[test]
+    fn test_order_of_trigram_scores_does_not_matter() {
+        for (multi_lang_script, text) in [
+            (MLS::Latin, "Die Ordnung"),
+            (MLS::Latin, "q"),
+            (MLS::Cyrillic, "Та нічого"),
+            (MLS::Arabic, "اللغة"),
+            (MLS::Devanagari, "भाषा"),
+            (MLS::Hebrew, "האקדמיה"),
+        ] {
+            let iquery = InternalQuery {
+                text: Text::new(text),
+                filter_list: &FilterList::All,
+                multi_lang_script,
+            };
+            let alphabet_scores = alphabets::raw_detect(&iquery).scores;
+            let trigram_outcome = trigrams::raw_detect_unsorted(&iquery);
+            let alphabet_langs: HashSet<Lang> = alphabet_scores.iter().map(|x| x.0).collect();
+            let trigram_langs: HashSet<Lang> = trigram_outcome.scores.iter().map(|x| x.0).collect();
+            assert_eq!(alphabet_langs, trigram_langs);
+
+            let unsorted = combine(alphabets::raw_detect(&iquery), trigram_outcome);
+            assert_eq!(raw_detect(&iquery).scores, unsorted.scores, "{text}");
+        }
+    }
 
     #[test]
     fn test_calc_alphabet_weight() {
