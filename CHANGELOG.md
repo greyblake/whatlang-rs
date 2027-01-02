@@ -1,6 +1,6 @@
 ### Unreleased
+* Make `detect()` about 6 times faster on average: about 30 times for short Latin texts, and mostly 3 to 7 times for long texts and other scripts. `detect_script()` is 3 to 20 times faster for most texts. The results are the same, and the binary is about 34 KB smaller.
 * Remove the Ruby scripts (were used for maintenance only). Languages and trigram profiles are now defined directly in Rust.
-* Make `detect()` about 10% faster and the binary about 60 KB smaller: trigrams are packed into `u64`.
 
 ### v0.18.0 - 2025-10-16
 * [BREAKING] Update to Rust edition 2024
@@ -10,7 +10,7 @@
 * Bump hashbrown to 15
 
 ### v0.16.4 - 2024-01-04
-* Remove remove ahash 0.7.6 from dependencies (cargo audit)
+* Remove ahash 0.7.6 from dependencies (cargo audit)
 
 ### v0.16.3 - 2023-08-16
 * Add `serde` feature (`Serialize` and `Deserialize` for `Lang` and `Script`).

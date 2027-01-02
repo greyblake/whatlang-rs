@@ -1,9 +1,8 @@
 use crate::Lang;
 use crate::core::{Info, Method, Options, Query};
 use crate::scripts::{
-    RawScriptInfo, Script,
+    Script, detect_main_script,
     grouping::{MultiLangScript, ScriptLangGroup},
-    raw_detect_script,
 };
 use crate::{alphabets, combined, trigrams};
 
@@ -42,17 +41,15 @@ pub fn detect_with_options(text: &str, options: &Options) -> Option<Info> {
 }
 
 pub fn detect_by_query(query: &Query) -> Option<Info> {
-    let raw_script_info = raw_detect_script(query.text);
-    let script = raw_script_info.main_script()?;
+    let main = detect_main_script(query.text)?;
+    let script = main.script;
 
     match script.to_lang_group() {
         ScriptLangGroup::One(lang) => Some(Info::new(script, lang, 1.0)),
         ScriptLangGroup::Multi(multi_lang_script) => {
             detect_by_query_based_on_script(query, multi_lang_script)
         }
-        ScriptLangGroup::Mandarin => {
-            Some(detect_lang_base_on_mandarin_script(query, &raw_script_info))
-        }
+        ScriptLangGroup::Mandarin => Some(detect_lang_base_on_mandarin_script(query, main.jpn_pct)),
     }
 }
 
@@ -70,19 +67,8 @@ fn detect_by_query_based_on_script(
 
 // Sometimes Mandarin can be Japanese.
 // See https://github.com/greyblake/whatlang-rs/pull/45
-pub(crate) fn detect_lang_base_on_mandarin_script(
-    query: &Query,
-    raw_script_info: &RawScriptInfo,
-) -> Info {
+pub(crate) fn detect_lang_base_on_mandarin_script(query: &Query, jpn_pct: f64) -> Info {
     let (lang, confidence) = if query.filter_list.is_allowed(Lang::Cmn) {
-        let mandarin_count = raw_script_info.count(Script::Mandarin);
-        let katakana_count = raw_script_info.count(Script::Katakana);
-        let hiragana_count = raw_script_info.count(Script::Hiragana);
-        let japanese_count = katakana_count + hiragana_count;
-        let total = mandarin_count + japanese_count;
-
-        let jpn_pct = japanese_count as f64 / total as f64;
-
         // If at least 5% of characters are Japanese(Katakana or Hiragana) then it's likely to be Japanese language
         // See https://github.com/greyblake/whatlang-rs/issues/88
         if jpn_pct > 0.2 {

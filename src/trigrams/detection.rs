@@ -1,13 +1,30 @@
-use hashbrown::HashMap;
-
-use super::utils::{TrigramsWithPositions, get_trigrams_with_positions};
+use super::index::{MAX_LANGS, TRIGRAM_INDEX};
+use super::utils::rank_trigrams;
 use super::{ARABIC_LANGS, CYRILLIC_LANGS, DEVANAGARI_LANGS, HEBREW_LANGS, LATIN_LANGS};
-use super::{LangProfile, LangProfileList};
-use super::{MAX_TOTAL_DISTANCE, MAX_TRIGRAM_DISTANCE, Trigram};
+use super::{LangProfileList, MAX_TOTAL_DISTANCE, MAX_TRIGRAM_DISTANCE, Trigram};
 use crate::Lang;
-use crate::core::{FilterList, Info, InternalQuery, Text, calculate_confidence};
+use crate::core::{Info, InternalQuery, calculate_confidence};
 use crate::scripts::grouping::MultiLangScript;
 
+/// Trigram scores of all languages, also of those that the filter list does not allow.
+pub struct Scores {
+    /// Number of different trigrams in the text, at most 600.
+    pub trigrams_count: usize,
+    /// Indexed by `lang as usize`.
+    distances: [u32; MAX_LANGS],
+}
+
+impl Scores {
+    /// Returns a number from 0 to 1, or NaN if the text has no trigrams.
+    #[inline]
+    pub fn get(&self, lang: Lang) -> f64 {
+        let max_distance = self.trigrams_count as u32 * MAX_TRIGRAM_DISTANCE;
+        let similarity = max_distance - self.distances[lang as usize];
+        similarity as f64 / max_distance as f64
+    }
+}
+
+/// Trigram scores of all allowed languages. The best language comes first.
 #[derive(Debug)]
 pub struct RawOutcome {
     pub trigrams_count: usize,
@@ -42,92 +59,162 @@ pub fn detect(iquery: &InternalQuery) -> Option<Info> {
     })
 }
 
-#[inline]
+/// Calculates the scores of all allowed languages. The best language comes first.
 pub fn raw_detect(iquery: &InternalQuery) -> RawOutcome {
-    let lang_profile_list = script_to_lang_profile_list(iquery.multi_lang_script);
-    calculate_scores_in_profiles(&iquery.text, iquery.filter_list, lang_profile_list)
-}
+    let scores = calculate_scores(iquery);
 
-fn script_to_lang_profile_list(script: MultiLangScript) -> LangProfileList {
-    use MultiLangScript as MLS;
-    match script {
-        MLS::Latin => LATIN_LANGS,
-        MLS::Cyrillic => CYRILLIC_LANGS,
-        MLS::Arabic => ARABIC_LANGS,
-        MLS::Devanagari => DEVANAGARI_LANGS,
-        MLS::Hebrew => HEBREW_LANGS,
-    }
-}
-
-#[inline]
-fn calculate_scores_in_profiles(
-    text: &Text,
-    filter_list: &FilterList,
-    lang_profile_list: LangProfileList,
-) -> RawOutcome {
-    let mut lang_distances: Vec<(Lang, u32)> = vec![];
-
-    let TrigramsWithPositions {
-        trigram_positions, ..
-    } = get_trigrams_with_positions(&text.lowercase());
-    let unique_trigrams_count = trigram_positions.len();
-
-    for &(lang, lang_trigrams) in lang_profile_list {
-        if !filter_list.is_allowed(lang) {
-            continue;
-        }
-        let dist = calculate_distance(lang_trigrams, &trigram_positions);
-        lang_distances.push(((lang), dist));
-    }
-
-    // Sort languages by distance
-    lang_distances.sort_unstable_by_key(|(_, dist)| *dist);
-
-    let max_dist = unique_trigrams_count as u32 * MAX_TRIGRAM_DISTANCE;
-
-    let raw_scores = lang_distances
+    let langs = script_to_langs(iquery.multi_lang_script);
+    let mut raw_distances: Vec<(Lang, u32)> = iquery
+        .filter_list
+        .filter(langs)
         .iter()
-        .map(|&(lang, distance)| (lang, distance_to_raw_score(distance, max_dist)))
+        .map(|&lang| (lang, scores.distances[lang as usize]))
         .collect();
+    raw_distances.sort_unstable_by_key(|(_, distance)| *distance);
 
     RawOutcome {
-        trigrams_count: unique_trigrams_count,
-        scores: raw_scores,
-        raw_distances: lang_distances,
+        trigrams_count: scores.trigrams_count,
+        scores: raw_distances
+            .iter()
+            .map(|&(lang, _)| (lang, scores.get(lang)))
+            .collect(),
+        raw_distances,
     }
 }
 
-#[inline]
-fn calculate_distance(lang_trigrams: LangProfile, text_trigrams: &HashMap<Trigram, u32>) -> u32 {
-    let mut total_dist = 0u32;
-
-    for (i, &trigram) in lang_trigrams.iter().enumerate() {
-        let dist = match text_trigrams.get(&trigram) {
-            Some(&n) => (n as i32 - i as i32).unsigned_abs(),
-            None => MAX_TRIGRAM_DISTANCE,
-        };
-        total_dist += dist;
+/// Calculates the scores of all languages.
+pub fn calculate_scores(iquery: &InternalQuery) -> Scores {
+    let text_trigrams = rank_trigrams(&iquery.text.lowercase());
+    Scores {
+        trigrams_count: text_trigrams.len(),
+        distances: calculate_distances(&text_trigrams),
     }
-
-    let count = text_trigrams.len() as u32;
-
-    if MAX_TRIGRAM_DISTANCE > count {
-        let delta = MAX_TRIGRAM_DISTANCE - count;
-        total_dist -= delta * MAX_TRIGRAM_DISTANCE;
-    }
-
-    total_dist.clamp(0, MAX_TOTAL_DISTANCE)
 }
 
-#[inline]
-fn distance_to_raw_score(distance: u32, max_distance: u32) -> f64 {
-    let similarity = max_distance - distance;
-    similarity as f64 / max_distance as f64
+/// Calculates the distance between the text and every language. The result is indexed by `lang as usize`.
+///
+/// `text_trigrams` and the profiles are both sorted by frequency. The distance tells how different the two orders
+/// are. It is a sum over the 300 trigrams of the profile:
+/// * If the text has the trigram, add the absolute difference between its positions in the two lists.
+/// * If not, add 300. But a text with only `n < 300` trigrams can't have all of them, so `300 - n` are forgiven.
+///
+/// The result is capped at 90,000 (300 * 300).
+///
+/// To do exactly this, we would look up every trigram of every profile in the text. This is 11,100 lookups
+/// for the Latin script, even if the text is only a few words long.
+///
+/// So we go the other way around. At first we assume that no language has any trigram of the text.
+/// Then we look up each trigram of the text in the index, and correct the distances of the languages that have it.
+fn calculate_distances(text_trigrams: &[Trigram]) -> [u32; MAX_LANGS] {
+    const MISSING: i32 = MAX_TRIGRAM_DISTANCE as i32;
+
+    let nothing_matches = MISSING * MISSING.min(text_trigrams.len() as i32);
+    let mut distances = [nothing_matches; MAX_LANGS];
+
+    for (text_position, &trigram) in (0u32..).zip(text_trigrams) {
+        for entry in TRIGRAM_INDEX.find(trigram) {
+            // This can be more than 300, because `text_position` goes up to 599.
+            let distance = text_position.abs_diff(entry.position()) as i32;
+            distances[entry.lang_number()] += distance - MISSING;
+        }
+    }
+
+    distances.map(|distance| (distance as u32).min(MAX_TOTAL_DISTANCE))
+}
+
+/// Returns the languages in the order of the profiles. This order matters when languages have equal distances.
+fn script_to_langs(script: MultiLangScript) -> &'static [Lang] {
+    // Copies, because using the profile lists here would bring all profiles into the binary.
+    static LATIN: [Lang; LATIN_LANGS.len()] = langs(LATIN_LANGS);
+    static CYRILLIC: [Lang; CYRILLIC_LANGS.len()] = langs(CYRILLIC_LANGS);
+    static ARABIC: [Lang; ARABIC_LANGS.len()] = langs(ARABIC_LANGS);
+    static DEVANAGARI: [Lang; DEVANAGARI_LANGS.len()] = langs(DEVANAGARI_LANGS);
+    static HEBREW: [Lang; HEBREW_LANGS.len()] = langs(HEBREW_LANGS);
+
+    use MultiLangScript as MLS;
+    match script {
+        MLS::Latin => &LATIN,
+        MLS::Cyrillic => &CYRILLIC,
+        MLS::Arabic => &ARABIC,
+        MLS::Devanagari => &DEVANAGARI,
+        MLS::Hebrew => &HEBREW,
+    }
+}
+
+const fn langs<const N: usize>(profiles: LangProfileList) -> [Lang; N] {
+    let mut langs = [Lang::Eng; N];
+    let mut i = 0;
+    while i < N {
+        langs[i] = profiles[i].0;
+        i += 1;
+    }
+    langs
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::{FilterList, Text};
+    use crate::trigrams::LangProfile;
+    use hashbrown::HashMap;
+
+    // Old implementation: slow, but it follows the definition of the distance.
+    fn naive_calculate_distance(
+        lang_trigrams: LangProfile,
+        text_trigrams: &HashMap<Trigram, usize>,
+    ) -> u32 {
+        let mut total_dist = 0;
+
+        for (i, trigram) in lang_trigrams.iter().enumerate() {
+            total_dist += match text_trigrams.get(trigram) {
+                Some(n) => n.abs_diff(i) as u32,
+                None => MAX_TRIGRAM_DISTANCE,
+            };
+        }
+
+        let forgiven = MAX_TRIGRAM_DISTANCE.saturating_sub(text_trigrams.len() as u32);
+        total_dist -= forgiven * MAX_TRIGRAM_DISTANCE;
+
+        total_dist.min(MAX_TOTAL_DISTANCE)
+    }
+
+    #[test]
+    fn test_calculate_distances() {
+        for profiles in [
+            LATIN_LANGS,
+            CYRILLIC_LANGS,
+            ARABIC_LANGS,
+            DEVANAGARI_LANGS,
+            HEBREW_LANGS,
+        ] {
+            // Different texts: each has the trigrams of one language in the reversed order,
+            // then those of the next language, and some that no language has.
+            for (i, (_, profile)) in profiles.iter().enumerate() {
+                let (_, next_profile) = profiles[(i + 1) % profiles.len()];
+                let unknown = ('a'..='z').map(|ch| Trigram::new('🦀', ch, ' '));
+                let mut trigrams: Vec<Trigram> = profile.iter().rev().copied().collect();
+                trigrams.splice(100..100, unknown);
+                for trigram in next_profile {
+                    if !trigrams.contains(trigram) {
+                        trigrams.push(*trigram);
+                    }
+                }
+
+                for size in [0, 1, 2, 50, 299, 300, 301, 400, 599, 600] {
+                    let text_trigrams = &trigrams[..size.min(trigrams.len())];
+                    let positions = text_trigrams.iter().copied().zip(0..).collect();
+                    let distances = calculate_distances(text_trigrams);
+                    for &(lang, profile) in profiles {
+                        assert_eq!(
+                            distances[lang as usize],
+                            naive_calculate_distance(profile, &positions),
+                            "{lang}, {size} trigrams"
+                        );
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn test_when_german_is_given() {
@@ -140,6 +227,8 @@ mod tests {
         let raw_outcome = raw_detect(&iq);
 
         assert_eq!(raw_outcome.trigrams_count, 50);
+        assert!(raw_outcome.raw_distances.is_sorted_by_key(|x| x.1));
+        assert!(raw_outcome.scores.is_sorted_by(|a, b| a.1 >= b.1));
 
         let &(first_lang, first_score) = raw_outcome.scores.first().unwrap();
         let &(_last_lang, last_score) = raw_outcome.scores.last().unwrap();
