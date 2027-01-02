@@ -1,7 +1,7 @@
 use super::RawOutcome;
 use super::{cyrillic, latin};
 use crate::Lang;
-use crate::core::{FilterList, Info, InternalQuery, LowercaseText, calculate_confidence};
+use crate::core::{FilterList, Info, InternalQuery, calculate_confidence};
 
 pub fn detect(iquery: &InternalQuery) -> Option<Info> {
     let raw_outcome = raw_detect(iquery);
@@ -25,11 +25,10 @@ pub fn detect(iquery: &InternalQuery) -> Option<Info> {
 pub fn raw_detect(iquery: &InternalQuery) -> RawOutcome {
     use crate::scripts::grouping::MultiLangScript as MLS;
 
-    let text: &LowercaseText = &iquery.text.lowercase();
     let filter_list: &FilterList = iquery.filter_list;
     match iquery.multi_lang_script {
-        MLS::Cyrillic => cyrillic::alphabet_calculate_scores(text, filter_list),
-        MLS::Latin => latin::alphabet_calculate_scores(text, filter_list),
+        MLS::Cyrillic => cyrillic::alphabet_calculate_scores(&iquery.text.lowercase(), filter_list),
+        MLS::Latin => latin::alphabet_calculate_scores(&iquery.text.lowercase(), filter_list),
 
         // TODO: implement alphabets for Arabic script
         MLS::Arabic => build_mock(vec![Lang::Ara, Lang::Urd, Lang::Pes], filter_list),
