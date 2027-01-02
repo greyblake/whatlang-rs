@@ -50,7 +50,7 @@ pub fn raw_detect(iquery: &InternalQuery) -> RawOutcome {
 /// The same as `raw_detect`, but the languages are not sorted.
 ///
 /// For short texts the sorting takes a noticeable part of the time, and `Method::Combined` does not need it:
-/// it sorts the languages by the combined score.
+/// it needs only the scores.
 pub fn raw_detect_unsorted(iquery: &InternalQuery) -> RawOutcome {
     let (trigrams_count, lang_distances) = calculate_lang_distances(iquery);
     distances_to_outcome(trigrams_count, lang_distances)

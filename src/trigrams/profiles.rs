@@ -13,6 +13,7 @@
 
 use super::Trigram;
 use crate::Lang;
+use crate::utils::decode_char;
 
 pub const PROFILE_SIZE: usize = 300;
 
@@ -41,32 +42,6 @@ const fn parse_profile(profile: &str) -> [Trigram; PROFILE_SIZE] {
 
     assert!(pos == bytes.len(), "profile is too long");
     trigrams
-}
-
-/// Decodes the UTF-8 character at `pos` and returns it with the position of the next one.
-///
-/// `str::chars` cannot be used in `const fn`. Indices are used on purpose:
-/// slice patterns make the crate compile noticeably slower.
-const fn decode_char(bytes: &[u8], pos: usize) -> (char, usize) {
-    let first = bytes[pos];
-    if first < 0x80 {
-        assert!(
-            matches!(first, b' ' | b'a'..=b'z'),
-            "trigram has a wrong length or an invalid character"
-        );
-        return (first as char, pos + 1);
-    }
-
-    let second = bytes[pos + 1] as u32 & 0x3F;
-    if first < 0xE0 {
-        let code = (first as u32 & 0x1F) << 6 | second;
-        return (char::from_u32(code).unwrap(), pos + 2);
-    }
-
-    assert!(first < 0xF0, "4-byte characters are not supported");
-    let third = bytes[pos + 2] as u32 & 0x3F;
-    let code = (first as u32 & 0x0F) << 12 | second << 6 | third;
-    (char::from_u32(code).unwrap(), pos + 3)
 }
 
 #[rustfmt::skip]
@@ -198,7 +173,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "trigram has a wrong length or an invalid character")]
+    #[should_panic(expected = "a trigram of a wrong length")]
     fn test_parse_profile_short_trigram() {
         parse_profile(" de|os|de ");
     }

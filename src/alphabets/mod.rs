@@ -36,7 +36,9 @@ pub(crate) mod detection;
 pub(crate) mod latin;
 
 use crate::Lang;
-pub use detection::{detect, raw_detect};
+use std::cmp::Reverse;
+
+pub use detection::{detect, raw_detect, raw_detect_unsorted};
 
 #[derive(Debug)]
 pub struct RawOutcome {
@@ -44,4 +46,26 @@ pub struct RawOutcome {
     #[allow(dead_code)]
     pub raw_scores: Vec<(Lang, usize)>,
     pub scores: Vec<(Lang, f64)>,
+}
+
+impl RawOutcome {
+    fn new(count: usize, raw_scores: Vec<(Lang, usize)>) -> Self {
+        let scores = raw_scores
+            .iter()
+            .map(|&(lang, raw_score)| (lang, raw_score as f64 / count as f64))
+            .collect();
+
+        Self {
+            count,
+            raw_scores,
+            scores,
+        }
+    }
+
+    /// Sorts the languages, the best one comes first.
+    pub fn sorted(self) -> Self {
+        let mut raw_scores = self.raw_scores;
+        raw_scores.sort_unstable_by_key(|(_, raw_score)| Reverse(*raw_score));
+        Self::new(self.count, raw_scores)
+    }
 }

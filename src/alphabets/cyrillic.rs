@@ -1,9 +1,7 @@
 use super::RawOutcome;
-use super::common::{build_inverted_map, generic_alphabet_calculate_scores};
+use super::common::AlphabetTable;
 use crate::core::{FilterList, LowercaseText};
 use crate::{Lang, Script};
-use std::sync::LazyLock;
-
 const BUL: &str = "абвгдежзийклмнопрстуфхцчшщъьюя";
 const RUS: &str = "абвгдежзийклмнопрстуфхцчшщъыьэюяё";
 const UKR: &str = "абвгдежзийклмнопрстуфхцчшщьюяєіїґ";
@@ -20,17 +18,16 @@ const CYRILLIC_ALPHABETS: &[(Lang, &str)] = &[
     (Lang::Mkd, MKD),
 ];
 
-/// Inverted map binding a character to a set of languages.
-static CYRILLIC_ALPHABET_LANG_MAP: LazyLock<(Vec<char>, Vec<Vec<Lang>>)> =
-    LazyLock::new(|| build_inverted_map(CYRILLIC_ALPHABETS));
+static TABLE: AlphabetTable<49, 8> = AlphabetTable::new(CYRILLIC_ALPHABETS);
 
+pub fn calculate_unsorted_scores(text: &LowercaseText, filter_list: &FilterList) -> RawOutcome {
+    TABLE.calculate_unsorted_scores(Script::Cyrillic, text, filter_list)
+}
+
+/// The best language comes first. Used only by the `dev` feature and tests.
+#[allow(dead_code)]
 pub fn alphabet_calculate_scores(text: &LowercaseText, filter_list: &FilterList) -> RawOutcome {
-    generic_alphabet_calculate_scores(
-        Script::Cyrillic,
-        &CYRILLIC_ALPHABET_LANG_MAP,
-        text,
-        filter_list,
-    )
+    calculate_unsorted_scores(text, filter_list).sorted()
 }
 
 #[cfg(test)]
@@ -62,5 +59,6 @@ mod tests {
     #[test]
     fn test_alphabets_are_valid() {
         crate::alphabets::common::assert_valid_alphabets(Script::Cyrillic, CYRILLIC_ALPHABETS);
+        crate::alphabets::common::assert_table_matches_alphabets(&TABLE, CYRILLIC_ALPHABETS);
     }
 }

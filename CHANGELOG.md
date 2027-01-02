@@ -4,6 +4,7 @@
 * Make `detect()` about 3 times faster on average, and about 8 times faster for short Latin texts: trigrams of the text are looked up in an index of all profiles. The binary grows by about 27 KB.
 * Make `detect()` about 3 to 6 times faster for Chinese, Japanese and scripts with one language (Greek, Korean, Thai, etc), and `detect_script()` 3 to 18 times faster for short texts: if a script has more than half of all letters, the others are not counted. The binary grows by about 7 KB.
 * Make `detect()` about 1.3 times faster for Cyrillic and 1.4 times faster for Arabic, Hindi and Hebrew, and even more for long texts: only the characters that change are converted to lowercase. The binary grows by about 3 KB.
+* Make `detect()` about 2.5 times faster for short Latin texts, about 1.7 times for longer ones, and about 1.25 times for Cyrillic: a letter is counted for all languages at once, and the languages are sorted only if the best ones have equal scores. The binary gets about 8 KB smaller.
 
 ### v0.18.0 - 2025-10-16
 * [BREAKING] Update to Rust edition 2024

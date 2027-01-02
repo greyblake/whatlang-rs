@@ -1,7 +1,5 @@
-use std::sync::LazyLock;
-
 use super::RawOutcome;
-use super::common::{build_inverted_map, generic_alphabet_calculate_scores};
+use super::common::AlphabetTable;
 use crate::core::{FilterList, LowercaseText};
 use crate::{Lang, Script};
 
@@ -86,12 +84,16 @@ const LATIN_ALPHABETS: &[(Lang, &str)] = &[
     (Lang::Zul, ZUL),
 ];
 
-/// Inverted map binding a character to a set of languages.
-pub static ALPHABET_LANG_MAP: LazyLock<(Vec<char>, Vec<Vec<Lang>>)> =
-    LazyLock::new(|| build_inverted_map(LATIN_ALPHABETS));
+static TABLE: AlphabetTable<169, 48> = AlphabetTable::new(LATIN_ALPHABETS);
 
+pub fn calculate_unsorted_scores(text: &LowercaseText, filter_list: &FilterList) -> RawOutcome {
+    TABLE.calculate_unsorted_scores(Script::Latin, text, filter_list)
+}
+
+/// The best language comes first. Used only by the `dev` feature and tests.
+#[allow(dead_code)]
 pub fn alphabet_calculate_scores(text: &LowercaseText, filter_list: &FilterList) -> RawOutcome {
-    generic_alphabet_calculate_scores(Script::Latin, &ALPHABET_LANG_MAP, text, filter_list)
+    calculate_unsorted_scores(text, filter_list).sorted()
 }
 
 #[cfg(test)]
@@ -242,5 +244,6 @@ mod tests {
     #[test]
     fn test_alphabets_are_valid() {
         crate::alphabets::common::assert_valid_alphabets(Script::Latin, LATIN_ALPHABETS);
+        crate::alphabets::common::assert_table_matches_alphabets(&TABLE, LATIN_ALPHABETS);
     }
 }

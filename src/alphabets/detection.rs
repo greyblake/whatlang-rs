@@ -22,13 +22,19 @@ pub fn detect(iquery: &InternalQuery) -> Option<Info> {
     })
 }
 
+/// Calculates the scores of all allowed languages. The best language comes first.
 pub fn raw_detect(iquery: &InternalQuery) -> RawOutcome {
+    raw_detect_unsorted(iquery).sorted()
+}
+
+/// The same as `raw_detect`, but the languages are not sorted. `Method::Combined` does not need it.
+pub fn raw_detect_unsorted(iquery: &InternalQuery) -> RawOutcome {
     use crate::scripts::grouping::MultiLangScript as MLS;
 
     let filter_list: &FilterList = iquery.filter_list;
     match iquery.multi_lang_script {
-        MLS::Cyrillic => cyrillic::alphabet_calculate_scores(&iquery.text.lowercase(), filter_list),
-        MLS::Latin => latin::alphabet_calculate_scores(&iquery.text.lowercase(), filter_list),
+        MLS::Cyrillic => cyrillic::calculate_unsorted_scores(&iquery.text.lowercase(), filter_list),
+        MLS::Latin => latin::calculate_unsorted_scores(&iquery.text.lowercase(), filter_list),
 
         // TODO: implement alphabets for Arabic script
         MLS::Arabic => build_mock(vec![Lang::Ara, Lang::Urd, Lang::Pes], filter_list),
@@ -42,14 +48,10 @@ pub fn raw_detect(iquery: &InternalQuery) -> RawOutcome {
 }
 
 fn build_mock(langs: Vec<Lang>, filter_list: &FilterList) -> RawOutcome {
-    let filtered_langs = langs
+    let raw_scores = langs
         .into_iter()
-        .filter(|lang| filter_list.is_allowed(*lang));
-    let raw_scores = filtered_langs.clone().map(|l| (l, 1)).collect();
-    let scores = filtered_langs.map(|l| (l, 1.0)).collect();
-    RawOutcome {
-        count: 1,
-        raw_scores,
-        scores,
-    }
+        .filter(|lang| filter_list.is_allowed(*lang))
+        .map(|lang| (lang, 1))
+        .collect();
+    RawOutcome::new(1, raw_scores)
 }
