@@ -50,7 +50,8 @@ pub fn raw_detect(text: &str) -> RawInfo {
                 RawLangInfo::MultiScript(combined)
             }
             ScriptLangGroup::Mandarin => {
-                let lang = detect_lang_base_on_mandarin_script(&query, &script_info).lang();
+                let lang =
+                    detect_lang_base_on_mandarin_script(&query, script_info.jpn_pct()).lang();
                 RawLangInfo::Mandarin(lang)
             }
         });

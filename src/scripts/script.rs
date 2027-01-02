@@ -40,7 +40,7 @@ pub enum Script {
 }
 
 // Array of all existing Script values.
-const VALUES: [Script; 25] = [
+pub(super) const VALUES: [Script; 25] = [
     Script::Arabic,
     Script::Armenian,
     Script::Bengali,
