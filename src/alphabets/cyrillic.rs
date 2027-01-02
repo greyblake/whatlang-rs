@@ -1,5 +1,5 @@
-use super::RawOutcome;
 use super::common::AlphabetTable;
+use super::{RawOutcome, Scores};
 use crate::core::{FilterList, LowercaseText};
 use crate::{Lang, Script};
 const BUL: &str = "абвгдежзийклмнопрстуфхцчшщъьюя";
@@ -20,14 +20,15 @@ const CYRILLIC_ALPHABETS: &[(Lang, &str)] = &[
 
 static TABLE: AlphabetTable<49, 8> = AlphabetTable::new(CYRILLIC_ALPHABETS);
 
-pub fn calculate_unsorted_scores(text: &LowercaseText, filter_list: &FilterList) -> RawOutcome {
-    TABLE.calculate_unsorted_scores(Script::Cyrillic, text, filter_list)
+pub fn calculate_scores(text: &LowercaseText) -> Scores {
+    TABLE.calculate_scores(Script::Cyrillic, text)
 }
 
 /// The best language comes first. Used only by the `dev` feature and tests.
 #[allow(dead_code)]
 pub fn alphabet_calculate_scores(text: &LowercaseText, filter_list: &FilterList) -> RawOutcome {
-    calculate_unsorted_scores(text, filter_list).sorted()
+    let langs = filter_list.filter(Script::Cyrillic.langs());
+    RawOutcome::new(&calculate_scores(text), &langs)
 }
 
 #[cfg(test)]

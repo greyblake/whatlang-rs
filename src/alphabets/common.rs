@@ -15,8 +15,8 @@
 //! language has. In optimized builds many numbers are added with one SIMD instruction, so this is much faster than
 //! to go through the languages of every letter.
 
-use super::RawOutcome;
-use crate::core::{FilterList, LowercaseText};
+use super::Scores;
+use crate::core::LowercaseText;
 use crate::utils::{decode_char, is_stop_char};
 use crate::{Lang, Script};
 
@@ -133,26 +133,22 @@ impl<const ROWS: usize, const COLUMNS: usize> AlphabetTable<ROWS, COLUMNS> {
         counts
     }
 
-    /// Calculates the scores of all allowed languages, in the order of `script.langs()`.
-    pub fn calculate_unsorted_scores(
-        &self,
-        script: Script,
-        text: &LowercaseText,
-        filter_list: &FilterList,
-    ) -> RawOutcome {
+    /// Calculates the scores of all languages of the script.
+    pub fn calculate_scores(&self, script: Script, text: &LowercaseText) -> Scores {
         let counts = self.count(text);
         let letters_count = counts[0];
 
-        let mut raw_scores = Vec::with_capacity(script.langs().len());
+        let mut raw_scores = [0; Lang::all().len()];
         for &lang in script.langs() {
-            if filter_list.is_allowed(lang) {
-                let known_letters = counts[self.lang_columns[lang as usize] as usize];
-                // Known letters minus unknown letters, but at least 0.
-                let raw_score = (2 * known_letters).saturating_sub(letters_count);
-                raw_scores.push((lang, raw_score));
-            }
+            let known_letters = counts[self.lang_columns[lang as usize] as usize];
+            // Known letters minus unknown letters, but at least 0.
+            raw_scores[lang as usize] = (2 * known_letters).saturating_sub(letters_count);
         }
-        RawOutcome::new(letters_count, raw_scores)
+
+        Scores {
+            count: letters_count,
+            raw_scores,
+        }
     }
 }
 

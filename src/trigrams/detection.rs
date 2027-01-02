@@ -6,6 +6,25 @@ use crate::Lang;
 use crate::core::{Info, InternalQuery, calculate_confidence};
 use crate::scripts::grouping::MultiLangScript;
 
+/// Trigram scores of all languages, also of those that the filter list does not allow.
+pub struct Scores {
+    /// Number of different trigrams in the text, at most 600.
+    pub trigrams_count: usize,
+    /// Indexed by `lang as usize`.
+    distances: [u32; MAX_LANGS],
+}
+
+impl Scores {
+    /// Returns a number from 0 to 1, or NaN if the text has no trigrams.
+    #[inline]
+    pub fn get(&self, lang: Lang) -> f64 {
+        let max_distance = self.trigrams_count as u32 * MAX_TRIGRAM_DISTANCE;
+        let similarity = max_distance - self.distances[lang as usize];
+        similarity as f64 / max_distance as f64
+    }
+}
+
+/// Trigram scores of all allowed languages. The best language comes first.
 #[derive(Debug)]
 pub struct RawOutcome {
     pub trigrams_count: usize,
@@ -42,48 +61,34 @@ pub fn detect(iquery: &InternalQuery) -> Option<Info> {
 
 /// Calculates the scores of all allowed languages. The best language comes first.
 pub fn raw_detect(iquery: &InternalQuery) -> RawOutcome {
-    let (trigrams_count, mut lang_distances) = calculate_lang_distances(iquery);
-    lang_distances.sort_unstable_by_key(|(_, dist)| *dist);
-    distances_to_outcome(trigrams_count, lang_distances)
-}
-
-/// The same as `raw_detect`, but the languages are not sorted.
-///
-/// For short texts the sorting takes a noticeable part of the time, and `Method::Combined` does not need it:
-/// it needs only the scores.
-pub fn raw_detect_unsorted(iquery: &InternalQuery) -> RawOutcome {
-    let (trigrams_count, lang_distances) = calculate_lang_distances(iquery);
-    distances_to_outcome(trigrams_count, lang_distances)
-}
-
-fn distances_to_outcome(trigrams_count: usize, raw_distances: Vec<(Lang, u32)>) -> RawOutcome {
-    let max_dist = trigrams_count as u32 * MAX_TRIGRAM_DISTANCE;
-    let scores = raw_distances
-        .iter()
-        .map(|&(lang, distance)| (lang, distance_to_raw_score(distance, max_dist)))
-        .collect();
-
-    RawOutcome {
-        trigrams_count,
-        raw_distances,
-        scores,
-    }
-}
-
-/// Returns the number of different trigrams (at most 600) and the distances of all allowed languages.
-fn calculate_lang_distances(iquery: &InternalQuery) -> (usize, Vec<(Lang, u32)>) {
-    let text_trigrams = rank_trigrams(&iquery.text.lowercase());
-    let distances = calculate_distances(&text_trigrams);
+    let scores = calculate_scores(iquery);
 
     let langs = script_to_langs(iquery.multi_lang_script);
-    let mut lang_distances = Vec::with_capacity(langs.len());
-    for &lang in langs {
-        if iquery.filter_list.is_allowed(lang) {
-            lang_distances.push((lang, distances[lang as usize]));
-        }
-    }
+    let mut raw_distances: Vec<(Lang, u32)> = iquery
+        .filter_list
+        .filter(langs)
+        .iter()
+        .map(|&lang| (lang, scores.distances[lang as usize]))
+        .collect();
+    raw_distances.sort_unstable_by_key(|(_, distance)| *distance);
 
-    (text_trigrams.len(), lang_distances)
+    RawOutcome {
+        trigrams_count: scores.trigrams_count,
+        scores: raw_distances
+            .iter()
+            .map(|&(lang, _)| (lang, scores.get(lang)))
+            .collect(),
+        raw_distances,
+    }
+}
+
+/// Calculates the scores of all languages.
+pub fn calculate_scores(iquery: &InternalQuery) -> Scores {
+    let text_trigrams = rank_trigrams(&iquery.text.lowercase());
+    Scores {
+        trigrams_count: text_trigrams.len(),
+        distances: calculate_distances(&text_trigrams),
+    }
 }
 
 /// Calculates the distance between the text and every language. The result is indexed by `lang as usize`.
@@ -144,12 +149,6 @@ const fn langs<const N: usize>(profiles: LangProfileList) -> [Lang; N] {
         i += 1;
     }
     langs
-}
-
-#[inline]
-fn distance_to_raw_score(distance: u32, max_distance: u32) -> f64 {
-    let similarity = max_distance - distance;
-    similarity as f64 / max_distance as f64
 }
 
 #[cfg(test)]

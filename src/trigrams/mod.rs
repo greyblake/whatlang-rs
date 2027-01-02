@@ -7,7 +7,7 @@ pub mod utils;
 
 pub use profiles::*;
 
-pub use detection::{RawOutcome, detect, raw_detect, raw_detect_unsorted};
+pub use detection::{RawOutcome, Scores, calculate_scores, detect, raw_detect};
 
 /// Three characters packed into one number, 21 bits each.
 ///

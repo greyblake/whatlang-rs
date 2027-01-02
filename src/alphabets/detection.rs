@@ -1,7 +1,6 @@
-use super::RawOutcome;
-use super::{cyrillic, latin};
+use super::{RawOutcome, Scores, cyrillic, latin};
 use crate::Lang;
-use crate::core::{FilterList, Info, InternalQuery, calculate_confidence};
+use crate::core::{Info, InternalQuery, calculate_confidence};
 
 pub fn detect(iquery: &InternalQuery) -> Option<Info> {
     let raw_outcome = raw_detect(iquery);
@@ -24,34 +23,23 @@ pub fn detect(iquery: &InternalQuery) -> Option<Info> {
 
 /// Calculates the scores of all allowed languages. The best language comes first.
 pub fn raw_detect(iquery: &InternalQuery) -> RawOutcome {
-    raw_detect_unsorted(iquery).sorted()
+    let script = iquery.multi_lang_script.to_script();
+    let langs = iquery.filter_list.filter(script.langs());
+    RawOutcome::new(&calculate_scores(iquery), &langs)
 }
 
-/// The same as `raw_detect`, but the languages are not sorted. `Method::Combined` does not need it.
-pub fn raw_detect_unsorted(iquery: &InternalQuery) -> RawOutcome {
+/// Calculates the scores of all languages of the script.
+pub fn calculate_scores(iquery: &InternalQuery) -> Scores {
     use crate::scripts::grouping::MultiLangScript as MLS;
 
-    let filter_list: &FilterList = iquery.filter_list;
     match iquery.multi_lang_script {
-        MLS::Cyrillic => cyrillic::calculate_unsorted_scores(&iquery.text.lowercase(), filter_list),
-        MLS::Latin => latin::calculate_unsorted_scores(&iquery.text.lowercase(), filter_list),
+        MLS::Cyrillic => cyrillic::calculate_scores(&iquery.text.lowercase()),
+        MLS::Latin => latin::calculate_scores(&iquery.text.lowercase()),
 
-        // TODO: implement alphabets for Arabic script
-        MLS::Arabic => build_mock(vec![Lang::Ara, Lang::Urd, Lang::Pes], filter_list),
-
-        // TODO: implement alphabets for Devanagari script
-        MLS::Devanagari => build_mock(vec![Lang::Hin, Lang::Mar, Lang::Nep], filter_list),
-
-        // TODO: implement alphabets for Hebrew script
-        MLS::Hebrew => build_mock(vec![Lang::Heb, Lang::Yid], filter_list),
+        // TODO: implement alphabets for these scripts. Until then all their languages have the same score.
+        MLS::Arabic | MLS::Devanagari | MLS::Hebrew => Scores {
+            count: 1,
+            raw_scores: [1; Lang::all().len()],
+        },
     }
-}
-
-fn build_mock(langs: Vec<Lang>, filter_list: &FilterList) -> RawOutcome {
-    let raw_scores = langs
-        .into_iter()
-        .filter(|lang| filter_list.is_allowed(*lang))
-        .map(|lang| (lang, 1))
-        .collect();
-    RawOutcome::new(1, raw_scores)
 }

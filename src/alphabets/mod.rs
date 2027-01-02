@@ -38,8 +38,26 @@ pub(crate) mod latin;
 use crate::Lang;
 use std::cmp::Reverse;
 
-pub use detection::{detect, raw_detect, raw_detect_unsorted};
+pub use detection::{calculate_scores, detect, raw_detect};
 
+/// Alphabet scores of all languages of a script, also of those that the filter list does not allow.
+pub struct Scores {
+    /// Number of characters without spaces, digits and ASCII punctuation, see `is_stop_char`.
+    /// It is always 1 for scripts that don't have alphabets here yet.
+    pub count: usize,
+    /// Indexed by `lang as usize`.
+    raw_scores: [usize; Lang::all().len()],
+}
+
+impl Scores {
+    /// Returns a number from 0 to 1, or NaN if `count` is 0.
+    #[inline]
+    pub fn get(&self, lang: Lang) -> f64 {
+        self.raw_scores[lang as usize] as f64 / self.count as f64
+    }
+}
+
+/// Alphabet scores of all allowed languages. The best language comes first.
 #[derive(Debug)]
 pub struct RawOutcome {
     pub count: usize,
@@ -49,23 +67,20 @@ pub struct RawOutcome {
 }
 
 impl RawOutcome {
-    fn new(count: usize, raw_scores: Vec<(Lang, usize)>) -> Self {
-        let scores = raw_scores
+    pub(crate) fn new(scores: &Scores, allowed_langs: &[Lang]) -> Self {
+        let mut raw_scores: Vec<(Lang, usize)> = allowed_langs
             .iter()
-            .map(|&(lang, raw_score)| (lang, raw_score as f64 / count as f64))
+            .map(|&lang| (lang, scores.raw_scores[lang as usize]))
             .collect();
+        raw_scores.sort_unstable_by_key(|(_, raw_score)| Reverse(*raw_score));
 
         Self {
-            count,
+            count: scores.count,
+            scores: raw_scores
+                .iter()
+                .map(|&(lang, _)| (lang, scores.get(lang)))
+                .collect(),
             raw_scores,
-            scores,
         }
-    }
-
-    /// Sorts the languages, the best one comes first.
-    pub fn sorted(self) -> Self {
-        let mut raw_scores = self.raw_scores;
-        raw_scores.sort_unstable_by_key(|(_, raw_score)| Reverse(*raw_score));
-        Self::new(self.count, raw_scores)
     }
 }
